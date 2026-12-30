@@ -53,8 +53,8 @@ export interface Item {
   price?: number
   /** Wears from before the piece was added, so cost per wear starts out honest. */
   priorWears: number
-  /** Image stored as a data address, already resized. */
-  photo?: string
+  /** The photo itself, already resized, stored as a file in the browser's built-in database. */
+  photo?: Blob
   addedOn: string
   sample?: boolean
 }

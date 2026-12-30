@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { coverFor, distance, familyOf, harmony, isNeutral } from './colour'
 import { addDays, daysBetween, monthGrid } from './dates'
-import { cutOut, mainColour, visibleBounds } from './photo'
+import { blobToDataUrl, clearedShare, cutOut, dataUrlToBlob, mainColour, visibleBounds } from './photo'
 import { sampleCloset } from './sample'
 import { missingFor, packingList, seasonOf, suggest, warmthOf, wearStats } from './stylist'
 import { slotOf } from './types'
@@ -113,5 +113,17 @@ describe('photo', () => {
     const px = picture(20, 20, () => [90, 90, 90])
     expect(cutOut(px, 20, 20)).toBe(0)
     expect(px[3]).toBe(255)
+  })
+  it('counts how much of a picture is see-through', () => {
+    const px = picture(10, 10, () => [0, 0, 0])
+    for (let p = 0; p < 25; p++) px[p * 4 + 3] = 0
+    expect(clearedShare(px)).toBeCloseTo(0.25, 5)
+  })
+  it('turns stored photo text into a file and back without changing it', async () => {
+    const url = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+    const blob = dataUrlToBlob(url)
+    expect(blob.type).toBe('image/png')
+    expect(blob.size).toBe(70)
+    expect(await blobToDataUrl(blob)).toBe(url)
   })
 })

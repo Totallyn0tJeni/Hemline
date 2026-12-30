@@ -4,7 +4,7 @@ import { Garment } from '../components/Garment'
 import { Choices, ConfirmButton, useToast } from '../components/ui'
 import { coverFor } from '../lib/colour'
 import { longDate, today } from '../lib/dates'
-import { preparePhoto, type PreparedPhoto } from '../lib/photo'
+import { preparePhoto, type CutProgress, type PreparedPhoto } from '../lib/photo'
 import { db, deleteItem, newId, type Closet } from '../lib/store'
 import { costPerWear, wearStats } from '../lib/stylist'
 import { KINDS, OCCASIONS, PATTERNS, SEASONS, SLOTS, type Item, type Kind, type Season } from '../lib/types'
@@ -31,6 +31,7 @@ function Editor({ closet, existing }: { closet: Closet; existing?: Item }) {
   const [item, setItem] = useState<Item>(() => existing ?? blank())
   const [photo, setPhoto] = useState<PreparedPhoto | null>(null)
   const [busy, setBusy] = useState(false)
+  const [progress, setProgress] = useState<CutProgress>({ stage: 'cut' })
   const [problem, setProblem] = useState('')
   const toast = useToast()
   const navigate = useNavigate()
@@ -38,9 +39,9 @@ function Editor({ closet, existing }: { closet: Closet; existing?: Item }) {
 
   const pick = async (file?: File) => {
     if (!file) return
-    setBusy(true); setProblem('')
+    setBusy(true); setProblem(''); setProgress({ stage: 'cut' })
     try {
-      const p = await preparePhoto(file)
+      const p = await preparePhoto(file, setProgress)
       setPhoto(p)
       set({ photo: p.cut ?? p.original, colour: p.colour })
     } catch {
@@ -66,16 +67,32 @@ function Editor({ closet, existing }: { closet: Closet; existing?: Item }) {
       <div className="item-picture">
         <div className="plate" style={{ background: coverFor([item.colour]) }}><Garment item={{ ...item, name: item.name || KINDS[item.kind].label }} /></div>
         <div className="actions">
-          <label className="button quiet file">{busy ? 'Cutting it out…' : item.photo ? 'Replace photo' : 'Add a photo'}
+          <label className="button quiet file">{busy ? 'Working on it…' : item.photo ? 'Replace photo' : 'Add a photo'}
             <input type="file" accept="image/*" disabled={busy} onChange={(e) => { pick(e.target.files?.[0]); e.target.value = '' }} />
           </label>
           {item.photo && <button type="button" className="text" onClick={() => { setPhoto(null); set({ photo: undefined }) }}>Use the drawing</button>}
         </div>
+        {busy && (
+          <div className="cutting" role="status" aria-live="polite">
+            {progress.stage === 'download' ? (
+              <>
+                <p className="note">Getting the cut-out tool ready. This happens once, and later photos are much quicker.</p>
+                <progress max={1} value={progress.share} aria-label="Cut-out tool download" />
+              </>
+            ) : (
+              <>
+                <p className="note">Cutting out the background. This takes a few seconds.</p>
+                <progress aria-label="Cutting out the background" />
+              </>
+            )}
+          </div>
+        )}
         {photo?.cut && (
           <label className="tick"><input type="checkbox" checked={item.photo === photo.cut}
             onChange={(e) => set({ photo: e.target.checked ? photo.cut! : photo.original })} /> Cut out the background</label>
         )}
         {photo && !photo.cut && <p className="note">The background was too close to the garment to cut out. A plain, contrasting surface works best.</p>}
+        {photo?.method === 'simple' && <p className="note">The full cut-out tool could not load, so a simpler one was used. Check the edges, or try again with an internet connection.</p>}
         {problem && <p className="note" role="alert">{problem}</p>}
         {stat && (
           <p className="note">

@@ -65,9 +65,60 @@ export function visibleBounds(px: Pixels, w: number, h: number) {
   return right < 0 ? { x: 0, y: 0, w, h } : { x: left, y: top, w: right - left + 1, h: bottom - top + 1 }
 }
 
-export interface PreparedPhoto { original: string; cut: string | null; colour: string }
+/** Turn a data address (data:image/...;base64,...) into a file without leaving the current step. */
+export function dataUrlToBlob(url: string): Blob {
+  const comma = url.indexOf(',')
+  const type = /^data:([^;,]+)/.exec(url)?.[1] ?? 'application/octet-stream'
+  const text = atob(url.slice(comma + 1))
+  const bytes = new Uint8Array(text.length)
+  for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i)
+  return new Blob([bytes], { type })
+}
 
-export async function preparePhoto(file: Blob, max = 720): Promise<PreparedPhoto> {
+/** The opposite, for backups, which are plain text. */
+export async function blobToDataUrl(blob: Blob): Promise<string> {
+  const bytes = new Uint8Array(await blob.arrayBuffer())
+  let text = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return `data:${blob.type || 'image/webp'};base64,${btoa(text)}`
+}
+
+const toBlob = (canvas: HTMLCanvasElement, type: string, quality = 0.85) =>
+  new Promise<Blob>((done, fail) => canvas.toBlob((b) => (b ? done(b) : fail(new Error('Could not save the picture'))), type, quality))
+
+/** What the cut-out step is doing right now, so the page can say so. */
+export type CutProgress = { stage: 'download'; share: number } | { stage: 'cut' }
+
+export interface PreparedPhoto {
+  original: Blob
+  cut: Blob | null
+  colour: string
+  /** Which cut-out worked: the downloaded model, the simple edge fill, or neither. */
+  method: 'model' | 'simple' | null
+}
+
+/**
+ * The model from @imgly/background-removal. It runs in the browser, so the photo
+ * never leaves the device, but the model itself (tens of megabytes) downloads the
+ * first time. The import is lazy so the rest of the app stays small.
+ */
+async function modelCutOut(picture: Blob, onProgress?: (p: CutProgress) => void): Promise<Blob> {
+  const { removeBackground } = await import('@imgly/background-removal')
+  return removeBackground(picture, {
+    output: { format: 'image/png' },
+    progress: (key, current, total) => {
+      if (key.startsWith('fetch') && total > 0) onProgress?.({ stage: 'download', share: current / total })
+      else onProgress?.({ stage: 'cut' })
+    },
+  })
+}
+
+/**
+ * Resize a photo, then cut the garment out. The model is tried first, since it
+ * copes with patterns, light fabrics and busy floors. If it cannot run (offline,
+ * an old browser, a failed download), the simple edge fill takes over.
+ */
+export async function preparePhoto(file: Blob, onProgress?: (p: CutProgress) => void, max = 720): Promise<PreparedPhoto> {
   const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })
   const scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height))
   const w = Math.max(1, Math.round(bitmap.width * scale)), h = Math.max(1, Math.round(bitmap.height * scale))
@@ -79,17 +130,42 @@ export async function preparePhoto(file: Blob, max = 720): Promise<PreparedPhoto
   ctx.fillRect(0, 0, w, h)
   ctx.drawImage(bitmap, 0, 0, w, h)
   bitmap.close()
-  const original = canvas.toDataURL('image/jpeg', 0.85)
+  const original = await toBlob(canvas, 'image/jpeg')
+  const whole = ctx.getImageData(0, 0, w, h)
 
-  const data = ctx.getImageData(0, 0, w, h)
-  const cleared = cutOut(data.data, w, h)
-  const colour = mainColour(data.data)
-  if (!cleared) return { original, cut: null, colour }
+  let method: PreparedPhoto['method'] = null
+  let data: ImageData | null = null
+  onProgress?.({ stage: 'cut' })
+  try {
+    const cutBitmap = await createImageBitmap(await modelCutOut(original, onProgress))
+    ctx.clearRect(0, 0, w, h)
+    ctx.drawImage(cutBitmap, 0, 0, w, h)
+    cutBitmap.close()
+    const result = ctx.getImageData(0, 0, w, h)
+    const cleared = clearedShare(result.data)
+    // Same sanity check as the simple cut: almost nothing or almost everything removed means it went wrong.
+    if (cleared >= 0.05 && cleared <= 0.97) { data = result; method = 'model' }
+  } catch (error) {
+    console.warn('The cut-out model could not run, so the simple cut-out was used.', error)
+  }
+  if (!data) {
+    const copy = new ImageData(new Uint8ClampedArray(whole.data), w, h)
+    if (cutOut(copy.data, w, h)) { data = copy; method = 'simple' }
+  }
+  if (!data) return { original, cut: null, colour: mainColour(whole.data), method: null }
 
+  ctx.clearRect(0, 0, w, h)
   ctx.putImageData(data, 0, 0)
   const b = visibleBounds(data.data, w, h)
   const out = document.createElement('canvas')
   out.width = b.w; out.height = b.h
   out.getContext('2d')!.drawImage(canvas, b.x, b.y, b.w, b.h, 0, 0, b.w, b.h)
-  return { original, cut: out.toDataURL('image/webp', 0.85), colour }
+  return { original, cut: await toBlob(out, 'image/webp'), colour: mainColour(data.data), method }
+}
+
+/** Share of pixels that are see-through. */
+export function clearedShare(px: Pixels): number {
+  let n = 0
+  for (let i = 3; i < px.length; i += 4) if (px[i] < 20) n++
+  return n / (px.length / 4)
 }
