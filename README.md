@@ -39,12 +39,19 @@ These are hand-written rules, not machine learning. The weights are the natural 
 
 **Colour** (`src/lib/colour.ts`). Colours are compared in OKLab, a colour space where equal distances look about equally different to people. The cover paper is the one furthest from every garment on it.
 
-**Photos** (`src/lib/photo.ts`). The background colour is the median of the picture's edges. A flood fill then clears inward from those edges, so a white button survives a white wall. It needs a plain, contrasting background; a busy one is left alone.
+**Photos** (`src/lib/photo.ts`). Each photo is shrunk to 720 pixels on its longest side first, because a phone photo straight off the camera is several megabytes. The cut-out then uses the IMG.LY background removal model (`@imgly/background-removal`), which runs inside the browser, so the photo never leaves the device. The model downloads the first time, which takes a while, so the page shows a progress bar for the download and then for the cut. If the model can't load, for example offline, a simpler cut-out takes over: it reads the background colour from the picture's edges and clears inward from them with a flood fill, so a white button survives a white wall. That one needs a plain, contrasting background.
 
-**Storage** (`src/lib/store.ts`). Everything is in the browser's own database, through Dexie. Wear counts are worked out from the calendar and never stored twice.
+**Storage** (`src/lib/store.ts`). Everything is in the browser's built-in database (IndexedDB), through Dexie. Wear counts are worked out from the calendar and never stored twice.
+
+### Why the browser's built-in database and not local storage
+
+Local storage is the simpler choice, and it would break this app. It holds only text, about 5 megabytes per site. A photo would have to be turned into text first (base64), which makes it about a third bigger, so a handful of garments would fill it, and the next save would fail with a quota error.
+
+The browser's built-in database has room for a whole closet and stores files directly. Since version 3, each photo is saved as a binary file (a blob) instead of text, with no size penalty. Closets saved before that are converted once, the first time the new version opens. Backups are still plain text files, so photos are turned back into text only while a backup is written or restored.
 
 ## Before offering it to other people
 
 - **Accounts.** A closet lives in one browser on one device. Sharing it between devices needs sign-in and a server database. All reads and writes go through `store.ts`, so that is the main file to change.
 - **Weather.** Open-Meteo's free service is for non-commercial use. A paid product needs one of their paid plans.
+- **Cut-out licence.** `@imgly/background-removal` uses the AGPL licence. An open source app can use it freely. A closed, paid app would need IMG.LY's commercial licence, or would have to share all of its own code.
 - **Name.** Check that "Hemline" is free to use before launching under it.

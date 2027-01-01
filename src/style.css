@@ -161,3 +161,7 @@ th:first-child, td:first-child { text-align: left; padding-left: 0; }
   .day { padding: 3px; }
 }
 @media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
+
+/* Loading feedback while a photo is cut out. */
+.cutting { display: grid; gap: 0.5rem; margin-top: 0.75rem; }
+.cutting progress { width: 100%; max-width: 52ch; height: 0.5rem; accent-color: var(--ink); }

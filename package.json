@@ -12,6 +12,7 @@
   "dependencies": {
     "@fontsource-variable/bodoni-moda": "^6.0.0",
     "@fontsource-variable/hanken-grotesk": "^6.0.0",
+    "@imgly/background-removal": "^1.7.0",
     "dexie": "^4.4.7",
     "dexie-react-hooks": "^4.4.0",
     "react": "^19.3.1",
@@ -22,6 +23,7 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^4.7.0",
+    "fake-indexeddb": "^6.2.9",
     "typescript": "^5.9.3",
     "vite": "^6.4.6",
     "vite-plugin-singlefile": "^2.3.4",

@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { seam } from '../lib/colour'
 import type { Item, Kind } from '../lib/types'
 
@@ -102,9 +102,22 @@ const DRAWINGS: Record<Kind, Drawing> = {
   },
 }
 
+/** A temporary address for a stored photo, released when the picture leaves the page. */
+function usePhotoUrl(photo?: Blob) {
+  const [url, setUrl] = useState<string>()
+  useEffect(() => {
+    if (!photo) { setUrl(undefined); return }
+    const next = URL.createObjectURL(photo)
+    setUrl(next)
+    return () => URL.revokeObjectURL(next)
+  }, [photo])
+  return url
+}
+
 export function Garment({ item, className }: { item: Pick<Item, 'kind' | 'colour' | 'pattern' | 'photo' | 'name'>; className?: string }) {
   const id = useId()
-  if (item.photo) return <img className={className} src={item.photo} alt={item.name} />
+  const photoUrl = usePhotoUrl(item.photo)
+  if (item.photo) return photoUrl ? <img className={className} src={photoUrl} alt={item.name} /> : null
   const d = DRAWINGS[item.kind]
   const line = seam(item.colour)
   const pattern = item.pattern === 'Solid' ? null : item.pattern
