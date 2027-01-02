@@ -55,3 +55,4 @@ The browser's built-in database has room for a whole closet and stores files dir
 - **Weather.** Open-Meteo's free service is for non-commercial use. A paid product needs one of their paid plans.
 - **Cut-out licence.** `@imgly/background-removal` uses the AGPL licence. An open source app can use it freely. A closed, paid app would need IMG.LY's commercial licence, or would have to share all of its own code.
 - **Name.** Check that "Hemline" is free to use before launching under it.
+- **Known package warning.** `npm audit` reports a high warning in zod, which the cut-out library uses to check its own settings. The fix is in zod 4, and the library still asks for zod 3. The warning is about very large inputs to zod, and Hemline only passes the library its own small settings, so the risk is low. Update the library when a version that uses zod 4 comes out.
